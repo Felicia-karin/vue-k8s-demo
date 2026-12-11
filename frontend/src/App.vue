@@ -6,6 +6,10 @@ const podName = ref('')
 const users = ref([])
 const error = ref('')
 
+// Form state
+const newUser = ref({ name: '', email: '', username: '' })
+const isSubmitting = ref(false)
+
 async function loadData() {
   error.value = ''
   try {
@@ -29,6 +33,29 @@ async function loadData() {
   }
 }
 
+async function createUser() {
+  if (!newUser.value.name || !newUser.value.email || !newUser.value.username) return
+  isSubmitting.value = true
+  
+  try {
+    const res = await fetch('/api/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newUser.value)
+    })
+    
+    if (!res.ok) throw new Error('Failed to create user')
+    
+    // Clear form and reload data
+    newUser.value = { name: '', email: '', username: '' }
+    await loadData()
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
 onMounted(loadData)
 </script>
 
@@ -49,7 +76,20 @@ onMounted(loadData)
       </p>
     </div>
 
-    <!-- NEW: Users Table -->
+    <!-- Add User Form -->
+    <div class="card">
+      <h2>Add New User</h2>
+      <form @submit.prevent="createUser" class="user-form">
+        <input v-model="newUser.name" placeholder="Name" required />
+        <input v-model="newUser.email" type="email" placeholder="Email" required />
+        <input v-model="newUser.username" placeholder="Username" required />
+        <button type="submit" :disabled="isSubmitting">
+          {{ isSubmitting ? 'Adding...' : 'Add User' }}
+        </button>
+      </form>
+    </div>
+
+    <!-- The Users Table -->
     <div class="card">
       <h2>Database Users</h2>
       <table v-if="users.length > 0" class="user-table">
@@ -202,5 +242,37 @@ code {
   border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 600;
+}
+
+/* Form Styles */
+.user-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.user-form input {
+  padding: 10px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 1rem;
+}
+
+.user-form button {
+  background: #42b983;
+  color: white;
+  border: none;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 1rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.user-form button:disabled {
+  background: #ccc;
+  cursor: not-allowed;
 }
 </style>

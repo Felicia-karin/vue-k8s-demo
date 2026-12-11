@@ -22,7 +22,6 @@ const redisClient = createClient({
 
 redisClient.on('error', (err) => console.log('Redis Client Error', err));
 
-// Connect to Redis when the app starts
 (async () => {
   await redisClient.connect();
   console.log('✅ Connected to Redis');
@@ -41,9 +40,9 @@ app.get('/api/welcome', (req, res) => {
   });
 });
 
+// GET: Read all users
 app.get('/api/users', async (req, res) => {
   try {
-    // 1. Check Redis Cache first
     const cachedUsers = await redisClient.get('users_list');
     
     if (cachedUsers) {
@@ -51,7 +50,6 @@ app.get('/api/users', async (req, res) => {
       return res.json(JSON.parse(cachedUsers));
     }
 
-    // 2. Cache Miss - Query PostgreSQL
     console.log('🐘 Querying PostgreSQL...');
     const result = await pool.query('SELECT name, email, username, is_active FROM users');
     const users = result.rows.map(row => ({
@@ -61,13 +59,37 @@ app.get('/api/users', async (req, res) => {
       isActive: row.is_active
     }));
 
-    // 3. Save to Redis for next time (expire in 60 seconds)
     await redisClient.setEx('users_list', 60, JSON.stringify(users));
-
     res.json(users);
   } catch (err) {
     console.error('Database error:', err);
-    res.status(500).json({ error: 'Failed to fetch users from database' });
+    res.status(500).json({ error: 'Failed to fetch users' });
+  }
+});
+
+// 🆕 POST: Create a new user
+app.post('/api/users', async (req, res) => {
+  const { name, email, username } = req.body;
+
+  if (!name || !email || !username) {
+    return res.status(400).json({ error: 'Name, email, and username are required' });
+  }
+
+  try {
+    console.log(`✍️ Inserting new user: ${name}`);
+    const result = await pool.query(
+      'INSERT INTO users (name, email, username, is_active) VALUES ($1, $2, $3, true) RETURNING *',
+      [name, email, username]
+    );
+
+    // 🧹 Clear the Redis cache so the frontend gets the fresh list!
+    await redisClient.del('users_list');
+    console.log('🧹 Cache cleared');
+
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error('Insert error:', err);
+    res.status(500).json({ error: 'Failed to create user' });
   }
 });
 
